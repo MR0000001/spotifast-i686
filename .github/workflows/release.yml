@@ -16,6 +16,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       CMAKE_GENERATOR: Ninja
+      VCPKG_INSTALLATION_ROOT: C:\vcpkg
     strategy:
       fail-fast: false
       matrix:

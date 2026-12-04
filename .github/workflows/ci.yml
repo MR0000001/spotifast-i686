@@ -88,6 +88,8 @@ jobs:
     if: needs.scope.outputs.code == 'true'
     runs-on: windows-latest
     timeout-minutes: 20
+    env:
+      VCPKG_INSTALLATION_ROOT: C:\vcpkg
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
