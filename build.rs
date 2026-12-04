@@ -11,6 +11,7 @@ fn vcpkg_triplet() -> Option<String> {
     let arch = match std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
         Ok("x86_64") => "x64",
         Ok("aarch64") => "arm64",
+        Ok("x86") => "x86",
         _ => return None,
     };
     let static_crt = std::env::var("CARGO_CFG_TARGET_FEATURE")
