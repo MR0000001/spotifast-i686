@@ -20,25 +20,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Match the native packages' declared glibc 2.39 baseline.
-          - os: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-          # A native arm64 runner, so the GUI's system libraries need no
-          # cross-compilation sysroot.
-          - os: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
           - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            vcpkg-triplet: x64-windows-static
-            msvc-arch: x64
-            pe-machine: 8664 machine \(x64\)
-          # A native arm64 runner, as for Linux: the binary is built, checked
-          # and started on the processor it ships for, MilkDrop included.
-          - os: windows-11-arm
-            target: aarch64-pc-windows-msvc
-            vcpkg-triplet: arm64-windows-static
-            msvc-arch: arm64
-            pe-machine: AA64 machine \(ARM64\)
+            target: i686-pc-windows-msvc
+            vcpkg-triplet: x86-windows-static
+            msvc-arch: x86
+            pe-machine: 14C machine \(x86\)
     steps:
       - uses: actions/checkout@v7
       # The release's artifacts carry the tag's name (packages are named and versioned
@@ -68,8 +54,9 @@ jobs:
             libwayland-dev libgl1-mesa-dev cmake libclang-dev
       # libprojectM reads OpenGL through GLEW on Windows; projectm-sys builds
       # against vcpkg's static-CRT triplet, matching .cargo/config.toml.
+      # Install GLEW when the milkdrop feature is active (which is the default).
       - name: GLEW for libprojectM
-        if: runner.os == 'Windows' && matrix.features == ''
+        if: runner.os == 'Windows'
         run: vcpkg install glew:${{ matrix.vcpkg-triplet }}
       # projectm-sys asks CMake for the Visual Studio generator, which the
       # runner image no longer satisfies; Ninja inside the MSVC environment
@@ -193,13 +180,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - target: x86_64-pc-windows-msvc
-            package-target: windows-amd64
-            msvc-arch: x64
-          # The MSI's custom actions cross-compile for arm64 from x64.
-          - target: aarch64-pc-windows-msvc
-            package-target: windows-arm64
-            msvc-arch: amd64_arm64
+          - target: i686-pc-windows-msvc
+            package-target: windows-x86
+            msvc-arch: x86
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -300,9 +283,9 @@ jobs:
       - name: Universal binary
         run: |
           mkdir -p universal
-          lipo -create \
-            target/aarch64-apple-darwin/release/spotifast \
-            target/x86_64-apple-darwin/release/spotifast \
+          lipo -create \\
+            target/aarch64-apple-darwin/release/spotifast \\
+            target/x86_64-apple-darwin/release/spotifast \\
             -output universal/spotifast
 
       - uses: ruby/setup-ruby@v1
@@ -320,8 +303,8 @@ jobs:
 
       - name: Package, sign and notarize macOS app
         run: |
-          native-packages build \
-            --version "${GITHUB_REF_NAME#v}" --target macos-universal --defer-recipes \
+          native-packages build \\
+            --version "${GITHUB_REF_NAME#v}" --target macos-universal --defer-recipes \\
             --output "$RUNNER_TEMP/macos-packages"
           cp "$RUNNER_TEMP/macos-packages/packages/macos-universal/dmg/"*.dmg dist/
 
@@ -367,8 +350,8 @@ jobs:
     name: GitHub release
     # The bundle is welcome but not required: a Flatpak failure must not
     # hold the release.
-    needs: [build, windows, macos, flatpak]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.windows.result == 'success' && needs.macos.result == 'success' }}
+    needs: [build, windows]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
     # Publishing waits for the maintainer's approval, and only this job can
     # read the release signing key (v* tags only).

@@ -54,6 +54,11 @@ use super::{Button, COUNT, ThumbCommand, ThumbState, command_for};
 /// `ITaskbarList3`, whose identifier the taskbar answers to.
 const IID_ITASKBARLIST3: GUID = GUID::from_u128(0xea1afb91_9e28_4b86_90e9_9e9f8a5eefaf);
 
+#[cfg(target_pointer_width = "64")]
+type LongPtr = isize;
+#[cfg(target_pointer_width = "32")]
+type LongPtr = i32;
+
 /// Layout, not data: every entry has to be present and in this order for
 /// the three that are called to sit where Windows looks for them. The
 /// unread ones are the interface's shape, so `dead_code` has nothing to say
@@ -111,7 +116,7 @@ struct Hook {
     /// The window's own procedure, which every message is passed on to.
     /// Filled in the instant after this one is installed, which is before
     /// the thread pumps another message.
-    previous: Cell<isize>,
+    previous: Cell<LongPtr>,
 }
 
 /// Where the hook hangs on the window.
@@ -215,9 +220,10 @@ impl ThumbBar {
             SetWindowLongPtrW(
                 hwnd as HWND,
                 GWLP_WNDPROC,
-                std::mem::transmute::<WNDPROC, isize>(ours),
+                std::mem::transmute::<WNDPROC, LongPtr>(ours),
             )
         };
+        
         if previous == 0 {
             unsafe {
                 RemovePropW(hwnd as HWND, property());
@@ -268,7 +274,7 @@ impl ThumbBar {
             unsafe {
                 let previous = (*hook).previous.get();
                 if previous != 0 {
-                    SetWindowLongPtrW(attached.hwnd as HWND, GWLP_WNDPROC, previous);
+                    SetWindowLongPtrW(attached.hwnd as HWND, GWLP_WNDPROC, previous as LongPtr);
                 }
                 drop(Box::from_raw(hook));
             }
@@ -638,15 +644,15 @@ unsafe extern "system" fn procedure(
             let hook = Box::from_raw(hook);
             hook.alive.store(false, Ordering::Relaxed);
             let previous = hook.previous.get();
-            SetWindowLongPtrW(hwnd, GWLP_WNDPROC, previous);
-            return forward(previous, hwnd, message, wparam, lparam);
+            SetWindowLongPtrW(hwnd as HWND, GWLP_WNDPROC, previous as LongPtr);
+            return forward(previous as isize, hwnd, message, wparam, lparam);
         }
     }
     let hook = unsafe { &*hook };
     if message == hook.taskbar_created {
         hook.created.fetch_add(1, Ordering::Relaxed);
         (hook.wake)();
-        return unsafe { forward(hook.previous.get(), hwnd, message, wparam, lparam) };
+        return unsafe { forward(hook.previous.get() as isize, hwnd, message, wparam, lparam) };
     }
     if message == WM_SETTINGCHANGE || message == WM_THEMECHANGED {
         hook.appearance_changed.store(true, Ordering::Relaxed);
@@ -664,7 +670,7 @@ unsafe extern "system" fn procedure(
         (hook.wake)();
         return 0;
     }
-    unsafe { forward(hook.previous.get(), hwnd, message, wparam, lparam) }
+    unsafe { forward(hook.previous.get() as isize, hwnd, message, wparam, lparam) }
 }
 
 /// Hands a message to the procedure this one replaced.

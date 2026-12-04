@@ -270,7 +270,7 @@ fn route(
     let release_file = plain_version(version) && matches!(arch, "x86_64" | "aarch64");
     match managed.manager {
         Manager::Apt if release_file => {
-            let arch = if arch == "aarch64" { "arm64" } else { "amd64" };
+            let arch = if arch == "aarch64" { "arm64" } else { "X86" };
             let name = format!("spotifast_{version}_{arch}.deb");
             Some(Route::Deb {
                 command: format!("sudo apt install {}", saved(&name)),
