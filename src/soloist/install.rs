@@ -16,11 +16,11 @@ pub const DAY: u64 = 86_400;
 
 pub fn artifact(os: &str, arch: &str) -> Option<&'static str> {
     match (os, arch) {
-        ("linux", "x86_64") => Some("soloist_release_x86_64.tar.gz"),
+        ("linux", "i686") => Some("soloist_release_i686.tar.gz"),
         ("linux", "aarch64") => Some("soloist_release_arm64.tar.gz"),
         ("linux", "arm") => Some("soloist_release_arm32.tar.gz"),
         ("macos", "aarch64") => Some("soloist_release_osx_arm64.tar.gz"),
-        ("windows", "x86_64") => Some("soloist_release_windows_x86_64.zip"),
+        ("windows", "i686") => Some("soloist_release_windows_i686.zip"),
         _ => None,
     }
 }
@@ -545,10 +545,10 @@ mod tests {
     use super::*;
     #[test]
     fn platform_matrix_and_expiry_use_build_date() {
-        assert!(artifact("macos", "x86_64").is_none());
+        assert!(artifact("macos", "i686").is_none());
         assert!(artifact("windows", "aarch64").is_none());
-        assert!(artifact("windows", "x86_64").unwrap().ends_with(".zip"));
-        for arch in ["arm", "aarch64", "x86_64"] {
+        assert!(artifact("windows", "i686").unwrap().ends_with(".zip"));
+        for arch in ["arm", "aarch64", "i686"] {
             assert!(artifact("linux", arch).is_some());
         }
         let at = 1_800_000_000;
