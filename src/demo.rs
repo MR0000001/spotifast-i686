@@ -1656,13 +1656,13 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
                     "update-rpm" => Some(Route::Rpm {
                         command: format!(
                             "sudo dnf install {}",
-                            file("spotifast-0.18.0-1.x86_64.rpm")
+                            file("spotifast-0.18.0-1.i686.rpm")
                         ),
                     }),
                     "update-flatpak" => Some(Route::FlatpakBundle {
-                        download: file("spotifast-v0.18.0-x86_64.flatpak"),
+                        download: file("spotifast-v0.18.0-i686.flatpak"),
                         command:
-                            "flatpak install --user ~/Downloads/spotifast-v0.18.0-x86_64.flatpak"
+                            "flatpak install --user ~/Downloads/spotifast-v0.18.0-i686.flatpak"
                                 .into(),
                     }),
                     _ => None,

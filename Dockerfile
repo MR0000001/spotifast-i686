@@ -30,7 +30,7 @@ COPY rust-toolchain.toml /tmp/rust-toolchain.toml
 RUN toolchain=$(sed -n 's/^channel = "\(.*\)"/\1/p' /tmp/rust-toolchain.toml) \
     && curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
         | sh -s -- -y --profile minimal --default-toolchain "$toolchain" \
-            --component rustfmt,clippy --target x86_64-pc-windows-msvc \
+            --component rustfmt,clippy --target i686-pc-windows-msvc \
     && rm /tmp/rust-toolchain.toml
 
 # Windows clippy without Windows: cargo-xwin and the MSVC CRT and SDK it
@@ -40,6 +40,6 @@ RUN cargo install --locked cargo-xwin \
     && mkdir -p /tmp/probe/src && cd /tmp/probe \
     && printf '[package]\nname = "probe"\nversion = "0.0.0"\nedition = "2024"\n' > Cargo.toml \
     && echo 'fn main() {}' > src/main.rs \
-    && cargo xwin build --target x86_64-pc-windows-msvc \
+    && cargo xwin build --target i686-pc-windows-msvc \
     && rm -rf /tmp/probe \
     && chmod -R a+rwX /usr/local/cargo /usr/local/xwin

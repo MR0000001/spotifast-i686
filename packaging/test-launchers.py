@@ -109,9 +109,9 @@ class LauncherInstallTest(unittest.TestCase):
         self.assertEqual(len(entries), 2)
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            payload(root / "spotifast-v9.8.7-linux-amd64")
+            payload(root / "spotifast-v9.8.7-windows-x86")
             for entry in entries:
-                pattern = entry["src"].replace("@PAYLOAD@/", "").replace("@VERSION@", "9.8.7").replace("@TARGET@", "linux-amd64")
+                pattern = entry["src"].replace("@PAYLOAD@/", "").replace("@VERSION@", "9.8.7").replace("@TARGET@", "windows-x86")
                 files = list(root.glob(pattern))
                 self.assertEqual(len(files), 1)
                 self.assertEqual(files[0].stem, "spotifast")

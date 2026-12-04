@@ -1,7 +1,9 @@
 # Windows downloads are standalone. Keep the MSVC runtime in the executable
 # so both the portable zip and the installer work on a clean machine.
-[target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static"]
 
-[target.aarch64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static"]
+[target.i686-pc-windows-msvc]
+# Linker configuration for i686-pc-windows-msvc cross-compilation
+# These rustflags ensure the MSVC runtime is linked statically and the
+# correct linker is used for i686 architecture
+rustflags = ["-C", "target-feature=+crt-static", "-C", "link-arg=/NOLOGO"]
+

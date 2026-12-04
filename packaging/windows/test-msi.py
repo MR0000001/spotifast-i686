@@ -77,9 +77,9 @@ int wmain(int argc, wchar_t **argv)
 def architecture():
     """What the MSVC environment builds for, as build-msi.py names it."""
     target = os.environ.get("VSCMD_ARG_TGT_ARCH", "").lower()
-    if target in ("x64", "arm64"):
-        return "amd64" if target == "x64" else "arm64"
-    return "arm64" if os.environ.get("PROCESSOR_ARCHITECTURE", "").upper() == "ARM64" else "amd64"
+    if target in ("x86", "arm64"):
+        return "X86" if target == "x86" else "arm64"
+    return "arm64" if os.environ.get("PROCESSOR_ARCHITECTURE", "").upper() == "ARM64" else "X86"
 
 
 def build_payload(folder, version):
