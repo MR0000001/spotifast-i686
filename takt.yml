@@ -15,7 +15,7 @@ windows:
     [Environment]::SetEnvironmentVariable('PATH', [Environment]::GetEnvironmentVariable('PATH', 'Machine') + ';C:\cargo\bin', 'Machine')
     git clone --depth 1 https://github.com/microsoft/vcpkg C:\vcpkg
     C:\vcpkg\bootstrap-vcpkg.bat -disableMetrics
-    C:\vcpkg\vcpkg install glew:x64-windows-static
+    C:\vcpkg\vcpkg install glew:x86-windows-static
   # MSBuild's file tracker can't write past Windows' 260-character path limit,
   # and the job's own folder is already deep, so cargo builds at C:\t.
   env:
