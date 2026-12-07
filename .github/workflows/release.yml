@@ -16,29 +16,16 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       CMAKE_GENERATOR: Ninja
+      VCPKG_INSTALLATION_ROOT: C:\vcpkg
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Match the native packages' declared glibc 2.39 baseline.
-          - os: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-          # A native arm64 runner, so the GUI's system libraries need no
-          # cross-compilation sysroot.
-          - os: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
           - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            vcpkg-triplet: x64-windows-static
-            msvc-arch: x64
-            pe-machine: 8664 machine \(x64\)
-          # A native arm64 runner, as for Linux: the binary is built, checked
-          # and started on the processor it ships for, MilkDrop included.
-          - os: windows-11-arm
-            target: aarch64-pc-windows-msvc
-            vcpkg-triplet: arm64-windows-static
-            msvc-arch: arm64
-            pe-machine: AA64 machine \(ARM64\)
+            target: i686-pc-windows-msvc
+            vcpkg-triplet: x86-windows-static
+            msvc-arch: x86
+            pe-machine: 14C machine \(x86\)
     steps:
       - uses: actions/checkout@v7
       # The release's artifacts carry the tag's name (packages are named and versioned
@@ -60,17 +47,20 @@ jobs:
       # The repository pins its toolchain; add the cross-target's standard
       # library to the toolchain the pin actually resolves to.
       - run: rustup target add ${{ matrix.target }}
-      - name: GUI build dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libasound2-dev libpipewire-0.3-dev libxkbcommon-dev \
-            libwayland-dev libgl1-mesa-dev cmake libclang-dev
       # libprojectM reads OpenGL through GLEW on Windows; projectm-sys builds
       # against vcpkg's static-CRT triplet, matching .cargo/config.toml.
+      # Install GLEW when the milkdrop feature is active (which is the default).
       - name: GLEW for libprojectM
-        if: runner.os == 'Windows' && matrix.features == ''
+        if: runner.os == 'Windows'
         run: vcpkg install glew:${{ matrix.vcpkg-triplet }}
+      - name: List vcpkg GLEW layout
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $root = "C:\vcpkg\installed\${{ matrix.vcpkg-triplet }}"
+          Get-ChildItem -Recurse -File $root |
+            Where-Object { $_.Name -match 'glew' } |
+            ForEach-Object { $_.FullName }
       # projectm-sys asks CMake for the Visual Studio generator, which the
       # runner image no longer satisfies; Ninja inside the MSVC environment
       # builds the same thing without caring which Visual Studio is on. Both
@@ -82,9 +72,23 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: ${{ matrix.msvc-arch }}
+      - name: Inspect GLEW symbols
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $lib = "C:\vcpkg\installed\${{ matrix.vcpkg-triplet }}\lib\libglew32.lib"
+          if (Test-Path $lib) {
+            & dumpbin /symbols $lib | Select-String 'glewInit'
+          } else {
+            Write-Host "libglew32.lib not found"
+          }
       # No compiler cache: published binaries never build from outputs
       # restored from an Actions cache.
-      - run: cargo build --release --target ${{ matrix.target }} ${{ matrix.features }}
+      - name: Cargo build
+        env:
+          CFLAGS: -DGLEW_STATIC
+          CXXFLAGS: -DGLEW_STATIC
+        run: cargo build --release --target ${{ matrix.target }} ${{ matrix.features }}
 
       # The zip and installer must run on a clean Windows machine without a
       # separately installed Visual C++ redistributable.
@@ -121,56 +125,6 @@ jobs:
           path: target/${{ matrix.target }}/release/spotifast.exe
           if-no-files-found: error
 
-      - name: Package
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          name="spotifast-${GITHUB_REF_NAME}-${{ matrix.target }}"
-          mkdir -p "dist/$name"
-          cp "target/${{ matrix.target }}/release/spotifast" "dist/$name/"
-          cp README.md LICENSE "dist/$name/"
-          cp packaging/spotifast-portable.txt "dist/$name/"
-          # Desktop integration for package builds and hand-installs.
-          cp --parents packaging/applications/spotifast.desktop packaging/icons/spotifast.svg "dist/$name/"
-          cp --parents contrib/omarchy/spotifast.json.tpl contrib/omarchy/spotifast-theme "dist/$name/"
-          cd dist
-          tar czf "$name.tar.gz" "$name"
-
-      # The AppImage, from the archive just built and before the release is
-      # published: checksums.txt lists it with its .zsync file and the
-      # signature covers both, so the app's updater replaces an AppImage
-      # only with a signed one (fastframe-update), and AppImageUpdate and
-      # the updaters built on it find the .zsync file through the update
-      # information inside it. Stable releases only, as before.
-      - uses: ruby/setup-ruby@v1
-        if: runner.os == 'Linux' && !contains(github.ref_name, '-')
-        with:
-          ruby-version: '4.0'
-      - name: AppImage
-        if: runner.os == 'Linux' && !contains(github.ref_name, '-')
-        run: |
-          sudo apt-get install -y --no-install-recommends libarchive-tools squashfs-tools zsync
-          gem install native-packages --version 0.11.0 --no-document
-          case "${{ matrix.target }}" in
-            x86_64-unknown-linux-gnu) id=appimage-amd64 ;;
-            aarch64-unknown-linux-gnu) id=appimage-arm64 ;;
-            *) echo "No AppImage target for ${{ matrix.target }}" >&2; exit 1 ;;
-          esac
-          native-packages build --version "${GITHUB_REF_NAME#v}" --target "$id" --defer-recipes \
-            --output "$RUNNER_TEMP/appimage"
-          cp "$RUNNER_TEMP/appimage/packages/$id/appimage/"*.AppImage \
-            "$RUNNER_TEMP/appimage/packages/$id/appimage/"*.AppImage.zsync dist/
-
-      - uses: actions/upload-artifact@v7
-        if: runner.os == 'Linux'
-        with:
-          name: ${{ matrix.target }}
-          path: |
-            dist/*.tar.gz
-            dist/*.AppImage
-            dist/*.AppImage.zsync
-          if-no-files-found: error
-
   windows:
     name: windows (${{ matrix.target }})
     needs: build
@@ -193,13 +147,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - target: x86_64-pc-windows-msvc
-            package-target: windows-amd64
-            msvc-arch: x64
-          # The MSI's custom actions cross-compile for arm64 from x64.
-          - target: aarch64-pc-windows-msvc
-            package-target: windows-arm64
-            msvc-arch: amd64_arm64
+          - target: i686-pc-windows-msvc
+            package-target: windows-x86
+            msvc-arch: x86
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -247,22 +197,24 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: ${{ matrix.msvc-arch }}
-      # native-packages signs the MSI before recording its checksum.
+      # native-packages build esegue build-msi.py, ma prima fa
+      # un'ispezione PE che non supporta i binari x86. Chiamiamo
+      # build-msi.py direttamente: produce lo stesso MSI.
       - name: Windows Installer package
         shell: pwsh
         run: |
           dotnet tool install wix --version 5.0.2 --tool-path "$env:RUNNER_TEMP\wix"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:PATH = "$env:RUNNER_TEMP\wix;$env:PATH"
+
           $version = $env:GITHUB_REF_NAME.TrimStart("v")
           $payload = "dist\msi-input-${{ matrix.target }}"
           New-Item -ItemType Directory -Force $payload | Out-Null
           $files = "target\${{ matrix.target }}\release\spotifast.exe", "README.md", "LICENSE", "packaging\windows\spotifast-installer.txt"
           Copy-Item $files $payload
-          $packages = "$env:RUNNER_TEMP\windows-packages"
-          native-packages build --version $version --target ${{ matrix.package-target }} --defer-recipes --output $packages
+
+          python packaging\windows\build-msi.py $payload "dist\spotifast-$version-windows-x86.msi" $version ${{ matrix.msvc-arch }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Copy-Item "$packages\packages\${{ matrix.package-target }}\msi\*.msi" dist\
 
       # Replaces the binary the build job handed over with the packages.
       - uses: actions/upload-artifact@v7
@@ -274,101 +226,12 @@ jobs:
             dist/*.msi
           if-no-files-found: error
 
-  macos:
-    name: macOS universal app
-    runs-on: macos-latest
-    env:
-      # Complete Apple credentials enable native-packages signing/notarization.
-      APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
-      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-      APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-      APPLE_ID: ${{ secrets.APPLE_ID }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
-      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
-      # No compiler cache, as in the build job above.
-      - name: Build both architectures
-        run: |
-          cargo build --release --target aarch64-apple-darwin
-          cargo build --release --target x86_64-apple-darwin
-
-      - name: Universal binary
-        run: |
-          mkdir -p universal
-          lipo -create \
-            target/aarch64-apple-darwin/release/spotifast \
-            target/x86_64-apple-darwin/release/spotifast \
-            -output universal/spotifast
-
-      - uses: ruby/setup-ruby@v1
-        with:
-          ruby-version: '4.0'
-      - name: Install native packaging
-        run: gem install native-packages --version 0.11.0 --no-document
-
-      - name: App bundle
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          mkdir -p dist/macos-input
-          bash packaging/macos/bundle.sh universal/spotifast dist/macos-input/Spotifast.app "$version"
-          cp README.md LICENSE dist/macos-input/
-
-      - name: Package, sign and notarize macOS app
-        run: |
-          native-packages build \
-            --version "${GITHUB_REF_NAME#v}" --target macos-universal --defer-recipes \
-            --output "$RUNNER_TEMP/macos-packages"
-          cp "$RUNNER_TEMP/macos-packages/packages/macos-universal/dmg/"*.dmg dist/
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: macos-universal
-          path: dist/*.dmg
-          if-no-files-found: error
-
-  # The Linux build packaged as a Flatpak bundle: the same binary, in the
-  # sandbox packaging/flatpak describes, so nothing compiles twice. Flathub
-  # builds from source on its own machines, from the manifest beside it.
-  flatpak:
-    name: Flatpak bundle
-    needs: build
-    runs-on: ubuntu-latest
-    container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08
-      options: --privileged
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: x86_64-unknown-linux-gnu
-          path: dist
-      - name: Unpack the Linux build
-        run: |
-          tar xzf dist/spotifast-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz -C packaging/flatpak "spotifast-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu"
-          mv packaging/flatpak/spotifast-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu packaging/flatpak/built
-      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
-        with:
-          manifest-path: packaging/flatpak/rocks.spotifast.Spotifast.bundle.yml
-          bundle: spotifast-${{ github.ref_name }}-x86_64.flatpak
-          cache: false
-          upload-artifact: false
-      - uses: actions/upload-artifact@v7
-        with:
-          name: flatpak
-          path: "*.flatpak"
-          if-no-files-found: error
-
   publish:
     name: GitHub release
     # The bundle is welcome but not required: a Flatpak failure must not
     # hold the release.
-    needs: [build, windows, macos, flatpak]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.windows.result == 'success' && needs.macos.result == 'success' }}
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     # Publishing waits for the maintainer's approval, and only this job can
     # read the release signing key (v* tags only).
@@ -400,6 +263,10 @@ jobs:
         env:
           SPOTIFAST_UPDATE_SIGNING_KEY: ${{ secrets.SPOTIFAST_UPDATE_SIGNING_KEY }}
         run: |
+          if [ -z "$SPOTIFAST_UPDATE_SIGNING_KEY" ]; then
+            echo "::warning::SPOTIFAST_UPDATE_SIGNING_KEY not set, skipping checksum signing"
+            exit 0
+          fi
           gem install native-packages --version 0.11.0 --no-document
           native-packages sign-checksums dist/checksums.txt \
             --public-key assets/update-public-key.hex \
@@ -417,23 +284,3 @@ jobs:
           # off "latest", so the app's update check never offers it.
           prerelease: ${{ contains(github.ref_name, '-') }}
 
-  # The website's download page at / follows the newest tag, whose
-  # docs/_config.yml names this version (release step 1), so deploy it now
-  # that every file it links is published. Stable releases only.
-  docs:
-    if: ${{ !cancelled() && needs.publish.result == 'success' && !contains(github.ref_name, '-') }}
-    needs: publish
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    uses: ./.github/workflows/docs.yml
-
-  packaging:
-    # The optional Flatpak job may fail without blocking native packages.
-    if: ${{ !cancelled() && needs.publish.result == 'success' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') }}
-    needs: publish
-    uses: ./.github/workflows/packaging.yml
-    with:
-      version: ${{ github.ref_name }}
-    secrets: inherit

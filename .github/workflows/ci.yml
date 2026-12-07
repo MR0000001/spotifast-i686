@@ -86,39 +86,32 @@ jobs:
     name: quality
     needs: scope
     if: needs.scope.outputs.code == 'true'
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     timeout-minutes: 20
+    env:
+      VCPKG_INSTALLATION_ROOT: C:\vcpkg
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
+          targets: i686-pc-windows-msvc
           components: rustfmt, clippy
-      - name: GUI build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libasound2-dev libpipewire-0.3-dev libxkbcommon-dev \
-            libwayland-dev libgl1-mesa-dev cmake libclang-dev ruby
-      # After the toolchain, so the cache key follows the pinned rustc. The
-      # key carries no job name, so each job sets its own generation. Only
-      # pushes to main save; a pull request restores and builds on top.
-      # Letting every branch save its own copy filled the repository's
-      # ten-gigabyte cache in a few days, and a full cache evicts the entry
-      # the next build wanted.
+      # No compiler cache: quality checks rebuild from scratch on each run.
       - uses: jdx/mr-boxington-action@v1
         with:
           cache-generation: quality-v1
       - name: Formatting
         run: cargo fmt --all --check
+      - name: Clippy (default features, i686-pc-windows-msvc)
+        run: mbx clippy --locked --all-targets --target i686-pc-windows-msvc -- -D warnings
+      - name: Clippy (all features, i686-pc-windows-msvc)
+        run: mbx clippy --locked --all-targets --all-features --target i686-pc-windows-msvc -- -D warnings
       - name: Flatpak release metadata regression tests
         run: python3 packaging/flatpak/test-metainfo.py
       - name: Linux launcher packaging regressions
         run: python3 packaging/test-launchers.py
       - name: Release name migration regressions
         run: python3 packaging/test-release-names.py
-      - name: Clippy (default features)
-        run: mbx clippy --locked --all-targets -- -D warnings
-      - name: Clippy (all features)
-        run: mbx clippy --locked --all-targets --all-features -- -D warnings
       - name: Rustdoc
         env:
           RUSTDOCFLAGS: -D warnings
@@ -130,95 +123,75 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       CMAKE_GENERATOR: Ninja
-    # A cold mbx cache on Windows (projectM through cmake) needs about 30
-    # minutes before the action saves the cache; warm runs take far less.
-    # The arm64 runner has four cores and needs longer from cold.
+    # Spotifast ships only Windows i686, cross-compiled from the x64 runner.
+    # A cold mbx cache (projectM through cmake) needs about 30 minutes before
+    # the action saves the cache; warm runs take far less.
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        # windows-11-arm is the only place the Windows on ARM build is
-        # tested, so it runs on every push to main.
+        # Spotifast builds only Windows i686; platforms comes from ci-scope.py.
         os: ${{ fromJSON(needs.scope.outputs.platforms) }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
-      - name: GUI build dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libasound2-dev libpipewire-0.3-dev libxkbcommon-dev \
-            libwayland-dev libgl1-mesa-dev cmake libclang-dev
       # libprojectM reads OpenGL through GLEW on Windows; projectm-sys builds
       # against vcpkg's static-CRT triplet, matching .cargo/config.toml.
-      - name: GLEW for libprojectM
-        if: runner.os == 'Windows'
-        run: vcpkg install glew:${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}-windows-static
-      # projectm-sys asks CMake for the Visual Studio generator, which the
-      # runner image no longer satisfies; Ninja inside the MSVC environment
-      # builds the same thing without caring which Visual Studio is on. The
-      # generator is job-level env, since a GITHUB_ENV write never reached
-      # the build script.
-      # Native tools on each runner: the action's default is x64, which on
-      # the arm64 runner would compile under emulation.
+      # The MSVC environment must be set up before vcpkg install so the linker
+      # can find the GLEW static library for the i686 target.
       - name: MSVC environment for libprojectM
-        if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
         with:
-          arch: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+          arch: x86
       # projectm-sys's cached CMake build remembers the full path of the
       # MSVC compiler, so a runner image with a newer MSVC fails to build
       # from that cache. msvc-dev-cmd sets VCToolsVersion, which puts the
       # compiler version in the key on Windows and nothing elsewhere.
+      - name: GLEW for libprojectM
+        run: vcpkg install glew:x86-windows-static
       - uses: jdx/mr-boxington-action@v1
         with:
           cache-generation: test-v1${{ env.VCToolsVersion && format('-msvc-{0}', env.VCToolsVersion) || '' }}
       # The demo feature carries the headless render test that lays out every
       # page, panel, and dialog without a display.
       - name: Tests (default features)
-        run: mbx test --locked --all-targets
+        run: mbx test --locked --all-targets --target i686-pc-windows-msvc
       - name: Tests (all features)
-        run: mbx test --locked --all-targets --all-features
+        run: mbx test --locked --all-targets --all-features --target i686-pc-windows-msvc
       - name: Native credential store (dummy grants)
-        if: runner.os == 'Windows' || runner.os == 'macOS'
         # Switching feature sets can relink the test binary on a cold runner.
         timeout-minutes: 5
-        run: mbx test --locked --lib credentials::tests::native_store_round_trip -- --ignored --exact
+        run: mbx test --locked --lib credentials::tests::native_store_round_trip --target i686-pc-windows-msvc -- --ignored --exact
       - name: Documentation tests
-        run: mbx test --locked --all-features --doc
+        run: mbx test --locked --all-features --doc --target i686-pc-windows-msvc
       # A build can pass while importing Microsoft's C++ runtime, then fail on
       # a clean user's machine. Inspect the executable CI actually produced.
       - name: Standalone Windows runtime
-        if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          mbx build --locked
-          $imports = & dumpbin /dependents target\debug\spotifast.exe | Out-String
+          mbx build --locked --target i686-pc-windows-msvc
+          $imports = & dumpbin /dependents target\\i686-pc-windows-msvc\\debug\\spotifast.exe | Out-String
           $runtime = $imports | Select-String -Pattern 'MSVCP[0-9_]*\.dll|VCRUNTIME[0-9_]*\.dll'
           if ($runtime) { throw "Spotifast imports an MSVC runtime:`n$runtime" }
-          $machine = if ($env:RUNNER_ARCH -eq 'ARM64') { 'AA64 machine \(ARM64\)' } else { '8664 machine \(x64\)' }
-          $headers = & dumpbin /headers target\debug\spotifast.exe | Out-String
-          if ($headers -notmatch $machine) { throw "spotifast.exe is not built for $env:RUNNER_ARCH`:`n$headers" }
+          $headers = & dumpbin /headers target\\i686-pc-windows-msvc\\debug\\spotifast.exe | Out-String
+          if ($headers -notmatch '14C machine `(x86)`) { throw "spotifast.exe is not built for i686:`n$headers" }
 
       - name: Windows installer syntax and renamed inputs
-        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
           $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
           if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
-          $arch = if ($env:RUNNER_ARCH -eq 'ARM64') { 'aarch64' } else { 'x86_64' }
-          & $iscc "/DVersion=$version" "/DArch=$arch" "/DBinary=$PWD\target\debug\spotifast.exe" "/DOutputDir=$env:RUNNER_TEMP\spotifast-installer-check" packaging\windows\spotifast.iss
+
+          & $iscc "/DVersion=$version" "/DArch=i686" "/DBinary=$PWD\target\i686-pc-windows-msvc\debug\spotifast.exe" "/DOutputDir=$env:RUNNER_TEMP\spotifast-installer-check" packaging\windows\spotifast.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # The Windows Installer package, which native-packages builds as the
       # release does (native-packages.yaml), from the executable built above.
       - uses: ruby/setup-ruby@v1
-        if: runner.os == 'Windows'
         with:
           ruby-version: '4.0'
       - name: Windows Installer package
-        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           dotnet tool install wix --version 5.0.2 --tool-path "$env:RUNNER_TEMP\wix"
@@ -228,10 +201,10 @@ jobs:
           gem install native-packages --version 0.11.0 --no-document
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
-          $target, $id = if ($env:RUNNER_ARCH -eq 'ARM64') { 'aarch64-pc-windows-msvc', 'windows-arm64' } else { 'x86_64-pc-windows-msvc', 'windows-amd64' }
+          $target = 'i686-pc-windows-msvc'
+          $id = 'windows-x86'
           $payload = "dist\msi-input-$target"
-          New-Item -ItemType Directory -Force $payload | Out-Null
-          Copy-Item target\debug\spotifast.exe, README.md, LICENSE, packaging\windows\spotifast-installer.txt $payload
+          Copy-Item target\i686-pc-windows-msvc\debug\spotifast.exe, README.md, LICENSE, packaging\windows\spotifast-installer.txt $payload
           native-packages build --version $version --target $id --defer-recipes --output "$env:RUNNER_TEMP\spotifast-msi-check"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -239,7 +212,6 @@ jobs:
       # an identity of their own: a running copy, a portable copy, and an
       # Inno Setup install it takes over (#766 and the updater's contract).
       - name: Windows Installer install, update and uninstall
-        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source

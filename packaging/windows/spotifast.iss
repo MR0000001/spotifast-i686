@@ -5,19 +5,19 @@
 ; The Windows installer, built with Inno Setup 6.3 or later from a release
 ; binary (the release workflow did this on every tag up to 0.14.2):
 ;
-;   iscc /DVersion=0.9.1 /DArch=x86_64 /DBinary=...\spotifast.exe ^
+;   iscc /DVersion=0.9.1 /DArch=i686 /DBinary=...\spotifast.exe ^
 ;        /DOutputDir=dist packaging\windows\spotifast.iss
 ;
-; Arch is x86_64 or aarch64, as in the Rust target triple, so the installer
-; is named like the zip next to it. It needs no administrator rights: the
-; program goes to the user's own Programs folder with a Start menu entry,
-; and a running copy is closed before an update replaces it.
+; Arch is i686, x86_64 or aarch64, as in the Rust target triple, so the
+; installer is named like the zip next to it. It needs no administrator
+; rights: the program goes to the user's own Programs folder with a Start
+; menu entry, and a running copy is closed before an update replaces it.
 
 #ifndef Version
   #error Version must be defined on the ISCC command line
 #endif
 #ifndef Arch
-  #error Arch must be defined on the ISCC command line (x86_64 or aarch64)
+  #error Arch must be defined on the ISCC command line (i686, x86_64 or aarch64)
 #endif
 #ifndef Binary
   #error Binary must be defined on the ISCC command line
@@ -27,6 +27,8 @@
 #endif
 #if Arch == "aarch64"
   #define InnoArch "arm64"
+#elif Arch == "i686"
+  #define InnoArch "x86compatible"
 #else
   #define InnoArch "x64compatible"
 #endif

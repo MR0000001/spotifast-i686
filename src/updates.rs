@@ -267,18 +267,18 @@ fn route(
     let managed = managed?;
     let file = |name: &str| format!("{DOWNLOADS}/v{version}/{name}");
     // The release's own files carry the version into a path and a command.
-    let release_file = plain_version(version) && matches!(arch, "x86_64" | "aarch64");
+    let release_file = plain_version(version) && matches!(arch, "i686" | "aarch64");
     match managed.manager {
         Manager::Apt if release_file => {
-            let arch = if arch == "aarch64" { "arm64" } else { "amd64" };
+            let arch = if arch == "aarch64" { "arm64" } else { "X86" };
             let name = format!("spotifast_{version}_{arch}.deb");
             Some(Route::Deb {
                 command: format!("sudo apt install {}", saved(&name)),
                 download: file(&name),
             })
         }
-        Manager::Flatpak if release_file && arch == "x86_64" => {
-            let name = format!("spotifast-v{version}-x86_64.flatpak");
+        Manager::Flatpak if release_file && arch == "i686" => {
+            let name = format!("spotifast-v{version}-i686.flatpak");
             Some(Route::FlatpakBundle {
                 command: format!("flatpak install --user {}", saved(&name)),
                 download: file(&name),
@@ -504,7 +504,7 @@ mod tests {
             let route = route(
                 managed(manager, command),
                 "0.18.0",
-                "x86_64",
+                "i686",
                 no_vendor,
                 saved,
             )
@@ -519,7 +519,7 @@ mod tests {
                 command: None,
             }),
             "0.18.0",
-            "x86_64",
+            "i686",
             no_vendor,
             saved,
         );
@@ -537,7 +537,7 @@ mod tests {
         let copr = || Some("Fedora Copr - user paolino".to_owned());
         let dnf = "sudo dnf upgrade --refresh spotifast";
         assert_eq!(
-            route(managed(Manager::Dnf, dnf), "0.18.0", "x86_64", copr, saved),
+            route(managed(Manager::Dnf, dnf), "0.18.0", "i686", copr, saved),
             Some(Route::Copr {
                 command: Some(dnf.into())
             })
@@ -548,7 +548,7 @@ mod tests {
             route(
                 managed(Manager::Dnf, dnf),
                 "0.18.0",
-                "x86_64",
+                "i686",
                 fedora,
                 saved
             ),
@@ -599,7 +599,7 @@ mod tests {
         let flatpak = route(
             managed(Manager::Flatpak, "flatpak update rocks.spotifast.Spotifast"),
             "0.18.0",
-            "x86_64",
+            "i686",
             no_vendor,
             saved,
         )
@@ -607,12 +607,12 @@ mod tests {
         assert_eq!(
             flatpak.download(),
             Some(
-                "https://github.com/crmne/spotifast/releases/download/v0.18.0/spotifast-v0.18.0-x86_64.flatpak"
+                "https://github.com/crmne/spotifast/releases/download/v0.18.0/spotifast-v0.18.0-i686.flatpak"
             )
         );
         assert_eq!(
             flatpak.command(),
-            Some("flatpak install --user ~/Downloads/spotifast-v0.18.0-x86_64.flatpak")
+            Some("flatpak install --user ~/Downloads/spotifast-v0.18.0-i686.flatpak")
         );
         // The release has no ARM Flatpak.
         assert_eq!(
@@ -629,7 +629,7 @@ mod tests {
 
     #[test]
     fn a_copy_no_package_manager_owns_keeps_the_reason() {
-        assert_eq!(route(None, "0.18.0", "x86_64", no_vendor, saved), None);
+        assert_eq!(route(None, "0.18.0", "i686", no_vendor, saved), None);
     }
 
     #[test]
@@ -649,7 +649,7 @@ mod tests {
             let deb = route(
                 managed(Manager::Apt, "sudo apt install --only-upgrade spotifast"),
                 bad,
-                "x86_64",
+                "i686",
                 no_vendor,
                 saved,
             );

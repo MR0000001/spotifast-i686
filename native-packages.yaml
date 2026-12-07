@@ -103,86 +103,14 @@ windows:
     description: Spotifast
     publisher: PlentyLabs UG (haftungsbeschränkt) & Co. KG
 targets:
-  macos-universal:
-    platform: macos
-    arch: universal
-    formats: [dmg]
-    input:
-      kind: directory
-      local: dist/macos-input
-    native:
-      command: [ruby, packaging/macos/dmg.rb, '@PAYLOAD@', '@PACKAGE@']
-      output: 'spotifast-@TAG@-macos-universal.dmg'
-  linux-amd64:
-    platform: linux
-    arch: amd64
-    libc: glibc
-    compiler_target: x86_64-unknown-linux-gnu
-    formats:
-    - deb
-    - rpm
-    input:
-      local: dist/spotifast-v@VERSION@-x86_64-unknown-linux-gnu.tar.gz
-      release_asset: spotifast-v@VERSION@-x86_64-unknown-linux-gnu.tar.gz
-  linux-arm64:
-    platform: linux
-    arch: arm64
-    libc: glibc
-    compiler_target: aarch64-unknown-linux-gnu
-    formats:
-    - deb
-    - rpm
-    input:
-      local: dist/spotifast-v@VERSION@-aarch64-unknown-linux-gnu.tar.gz
-      release_asset: spotifast-v@VERSION@-aarch64-unknown-linux-gnu.tar.gz
-  # The AppImages come from the release's Linux build jobs, before the
-  # release is published, so checksums.txt lists them and its signature
-  # covers them: the app replaces an AppImage only with a signed one. The
-  # update information points AppImageUpdate and the updaters built on it
-  # at the newest stable release's .zsync file for the same architecture.
-  appimage-amd64:
-    platform: linux
-    arch: amd64
-    libc: glibc
-    compiler_target: x86_64-unknown-linux-gnu
-    formats: [appimage]
-    appimage:
-      update_information: gh-releases-zsync|crmne|spotifast|latest|spotifast-*-x86_64.AppImage.zsync
-    input:
-      local: dist/spotifast-v@VERSION@-x86_64-unknown-linux-gnu.tar.gz
-      release_asset: spotifast-v@VERSION@-x86_64-unknown-linux-gnu.tar.gz
-  appimage-arm64:
-    platform: linux
-    arch: arm64
-    libc: glibc
-    compiler_target: aarch64-unknown-linux-gnu
-    formats: [appimage]
-    appimage:
-      update_information: gh-releases-zsync|crmne|spotifast|latest|spotifast-*-aarch64.AppImage.zsync
-    input:
-      local: dist/spotifast-v@VERSION@-aarch64-unknown-linux-gnu.tar.gz
-      release_asset: spotifast-v@VERSION@-aarch64-unknown-linux-gnu.tar.gz
-  # Windows Installer packages, built on each Windows release runner from the
-  # binary it built; the input folder holds what the package installs.
-  windows-amd64:
+  windows-x86:
     platform: windows
-    arch: amd64
-    compiler_target: x86_64-pc-windows-msvc
+    arch: x86
+    compiler_target: i686-pc-windows-msvc
     formats: [msi]
     input:
       kind: directory
-      local: dist/msi-input-x86_64-pc-windows-msvc
-    native:
-      command: [python, packaging/windows/build-msi.py, '@PAYLOAD@', '@PACKAGE@', '@VERSION@', '@ARCH@']
-      output: 'spotifast-@TAG@-@TARGET@.msi'
-  windows-arm64:
-    platform: windows
-    arch: arm64
-    compiler_target: aarch64-pc-windows-msvc
-    formats: [msi]
-    input:
-      kind: directory
-      local: dist/msi-input-aarch64-pc-windows-msvc
+      local: dist/msi-input-i686-pc-windows-msvc
     native:
       command: [python, packaging/windows/build-msi.py, '@PAYLOAD@', '@PACKAGE@', '@VERSION@', '@ARCH@']
       output: 'spotifast-@TAG@-@TARGET@.msi'
@@ -191,68 +119,9 @@ release:
   prereleases: true
   checksums: checksums.txt
 assets:
-  AMD64:
-    file: spotifast-v@VERSION@-x86_64-unknown-linux-gnu.tar.gz
-    local: dist/spotifast-v@VERSION@-x86_64-unknown-linux-gnu.tar.gz
-  ARM64:
-    file: spotifast-v@VERSION@-aarch64-unknown-linux-gnu.tar.gz
-    local: dist/spotifast-v@VERSION@-aarch64-unknown-linux-gnu.tar.gz
+  X86:
+    file: spotifast-v@VERSION@-i686-pc-windows-msvc.zip
+    local: dist/spotifast-v@VERSION@-i686-pc-windows-msvc.zip
   SOURCE:
     file: spotifast-v@VERSION@-source.tar.gz
     local: dist/spotifast-v@VERSION@-source.tar.gz
-  MACOS:
-    file: spotifast-v@VERSION@-macos-universal.dmg
-    local: dist/spotifast-v@VERSION@-macos-universal.dmg
-templates:
-  arch/spotifast/PKGBUILD: packaging/arch/spotifast/PKGBUILD.in
-  arch/spotifast/spotifast.install: packaging/arch/spotifast.install
-  arch/spotifast-bin/PKGBUILD: packaging/arch/spotifast-bin/PKGBUILD.in
-  arch/spotifast-bin/spotifast-bin.install: packaging/arch/spotifast.install
-  arch/spotifast-git/PKGBUILD: packaging/arch/spotifast-git/PKGBUILD.in
-  arch/spotifast-git/spotifast-git.install: packaging/arch/spotifast.install
-  homebrew/spotifast.rb: packaging/homebrew/spotifast.rb.in
-repositories:
-  aur-source:
-    group: aur
-    url: https://aur.archlinux.org/spotifast.git
-    push_url: ssh://aur@aur.archlinux.org/spotifast.git
-    branch: master
-    package_path: "."
-    files:
-      arch/spotifast: "."
-    version_file: ".SRCINFO"
-    version_pattern: "^\\s*pkgver = (\\S+)"
-    publish: push
-  aur-bin:
-    group: aur
-    url: https://aur.archlinux.org/spotifast-bin.git
-    push_url: ssh://aur@aur.archlinux.org/spotifast-bin.git
-    branch: master
-    package_path: "."
-    files:
-      arch/spotifast-bin: "."
-    version_file: ".SRCINFO"
-    version_pattern: "^\\s*pkgver = (\\S+)"
-    publish: push
-  aur-git:
-    group: aur
-    url: https://aur.archlinux.org/spotifast-git.git
-    push_url: ssh://aur@aur.archlinux.org/spotifast-git.git
-    branch: master
-    package_path: "."
-    files:
-      arch/spotifast-git: "."
-    version_file: ".SRCINFO"
-    version_pattern: "^\\s*pkgver = (\\S+)"
-    publish: push
-  homebrew:
-    url: https://github.com/crmne/homebrew-tap.git
-    push_url: https://github.com/crmne/homebrew-tap.git
-    branch: main
-    package_path: Casks
-    files:
-      homebrew/spotifast.rb: Casks/spotifast.rb
-    version_file: Casks/spotifast.rb
-    version_pattern: version "([^"]+)"
-    publish: push
-version_file: Cargo.toml

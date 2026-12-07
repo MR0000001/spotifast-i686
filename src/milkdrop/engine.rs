@@ -58,7 +58,7 @@ unsafe extern "C" fn switch_failed(
 }
 
 #[cfg(windows)]
-unsafe extern "C" {
+unsafe extern "system" {
     /// GLEW, which libprojectM reads OpenGL through on Windows, has to be
     /// pointed at the context first; the library leaves that to whoever
     /// made the context.
