@@ -25,21 +25,28 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo \
     PATH=/usr/local/cargo/bin:$PATH
 # The toolchain rust-toolchain.toml pins, as the default, so cargo works
-# outside the checkout too (cargo install below).
+# outside the checkout too (cargo install below). Nightly is added beside
+# it for the Windows target: i686-win7-windows-msvc is Tier 3, no std is
+# distributed, so its std is built from rust-src with -Z build-std.
 COPY rust-toolchain.toml /tmp/rust-toolchain.toml
 RUN toolchain=$(sed -n 's/^channel = "\(.*\)"/\1/p' /tmp/rust-toolchain.toml) \
     && curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
         | sh -s -- -y --profile minimal --default-toolchain "$toolchain" \
-            --component rustfmt,clippy --target i686-pc-windows-msvc \
+            --component rustfmt,clippy \
+    && rustup toolchain install nightly --profile minimal \
+        --component rustfmt,clippy,rust-src \
     && rm /tmp/rust-toolchain.toml
 
 # Windows clippy without Windows: cargo-xwin and the MSVC CRT and SDK it
-# downloads, fetched once here instead of in each job.
+# downloads, fetched once here instead of in each job. The probe builds a
+# trivial binary for the Windows target so the SDK is in the image; it uses
+# -Z build-std because i686-win7-windows-msvc has no precompiled std.
 ENV XWIN_ACCEPT_LICENSE=1 XWIN_CACHE_DIR=/usr/local/xwin
 RUN cargo install --locked cargo-xwin \
     && mkdir -p /tmp/probe/src && cd /tmp/probe \
     && printf '[package]\nname = "probe"\nversion = "0.0.0"\nedition = "2024"\n' > Cargo.toml \
     && echo 'fn main() {}' > src/main.rs \
-    && cargo xwin build --target i686-pc-windows-msvc \
+    && cargo +nightly xwin build --target i686-win7-windows-msvc \
+        -Z build-std=std,panic_abort \
     && rm -rf /tmp/probe \
     && chmod -R a+rwX /usr/local/cargo /usr/local/xwin

@@ -22,7 +22,7 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            target: i686-pc-windows-msvc
+            target: i686-win7-windows-msvc
             vcpkg-triplet: x86-windows-static
             msvc-arch: x86
             pe-machine: 14C machine \(x86\)
@@ -41,12 +41,9 @@ jobs:
             echo "::error::tag ${GITHUB_REF_NAME} names $tag, but Cargo.toml says $v; bump the crate's version or retag"
             exit 1
           fi
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@nightly
         with:
-          targets: ${{ matrix.target }}
-      # The repository pins its toolchain; add the cross-target's standard
-      # library to the toolchain the pin actually resolves to.
-      - run: rustup target add ${{ matrix.target }}
+          components: rust-src
       # libprojectM reads OpenGL through GLEW on Windows; projectm-sys builds
       # against vcpkg's static-CRT triplet, matching .cargo/config.toml.
       # Install GLEW when the milkdrop feature is active (which is the default).
@@ -88,7 +85,7 @@ jobs:
         env:
           CFLAGS: -DGLEW_STATIC
           CXXFLAGS: -DGLEW_STATIC
-        run: cargo build --release --target ${{ matrix.target }} ${{ matrix.features }}
+        run: cargo +nightly build --release --target ${{ matrix.target }} ${{ matrix.features }} -Z build-std=std,panic_abort
 
       # The zip and installer must run on a clean Windows machine without a
       # separately installed Visual C++ redistributable.
@@ -147,7 +144,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - target: i686-pc-windows-msvc
+          - target: i686-win7-windows-msvc
             package-target: windows-x86
             msvc-arch: x86
     steps:
